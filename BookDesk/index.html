@@ -1,0 +1,79 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BookDesk · KEC Library</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6f0;color:#183832;font:15px system-ui}header,nav,.line,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{background:#133e37;color:white;padding:18px 5%;gap:5vw}strong{font: bold 26px Georgia}strong span{color:#ffcb76}button,input,select{font:inherit;border:1px solid #dadfd8;border-radius:9px;background:white;padding:11px 16px;color:inherit}button{cursor:pointer;font-weight:600;font-size:14px}button:hover{filter:brightness(.93)}nav button{background:transparent;border:none;color:#c3d8d2}nav .on{background:#ffffff20;color:white}#mode{margin-left:auto;font-size:13px;color:#c0efcb}main{width:90%;max-width:1220px;margin:38px auto}.line{justify-content:space-between}h1,h2{font:normal 40px Georgia;margin:9px 0 22px}h2{font-size:26px}small{display:block;font-size:13px;color:#60756e;margin:4px 0}.primary{background:#126353;border-color:#126353;color:white}#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:10px 0 32px}#stats button{text-align:left;padding:20px;border-radius:14px;font-weight:500}#stats b{display:block;font:36px Georgia;margin-top:10px}#stats button:first-child{background:#184b41;color:white}#stats button:last-child{background:#fbe7d9;color:#913f21}.panel,dialog{background:white;border:1px solid #dee2db;border-radius:16px;overflow:hidden}.tools{padding:20px}.tools b{margin-right:auto;font:23px Georgia}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:16px 21px;border-top:1px solid #e9ece6;font-size:14px}th{background:#fafbf7;font-size:12px;color:#677970;text-transform:uppercase;letter-spacing:.6px}td button{padding:7px 13px;color:#165749}.tag{background:#e7f4ea;color:#25654a;border-radius:24px;padding:5px 11px;font-size:12px}.Overdue,.Lost,.Suspended,.Expired{background:#fee8dd;color:#a93c18}.Borrowed,.Issued{background:#e7efff;color:#34548e}.cover{float:left;width:31px;height:42px;border-radius:3px;margin-right:12px;border-left:4px solid #0002;background:var(--tone);color:white;text-align:center;padding-top:9px;font:18px Georgia}dialog{width:min(430px,95%);color:inherit;padding:26px;overflow:auto}dialog::backdrop{background:#06282177}label{display:block;margin-bottom:17px}label>*{display:block;width:100%;margin-top:6px}footer{margin:24px 0;color:#64756e;font-size:13px}#err{color:#aa321a}#toast{background:#153f37;color:white;padding:16px;position:fixed;bottom:16px;left:5%;border-radius:10px}
+@media(max-width:760px){#stats{grid-template-columns:1fr 1fr;gap:8px}nav{order:3;gap:0}nav button{padding:8px}header{gap:12px}main{margin-top:20px}h1{font-size:32px}.tools>*{width:100%}#stats button{padding:14px}}
+</style>
+<header><strong><span>▥</span> BookDesk</strong><nav id="nav"></nav><div id="mode"></div></header>
+<main><div class="line"><div><small id="date"></small><h1 id="heading">Library overview</h1></div><div id="actions"></div></div>
+<section id="stats"></section><section class="panel"><div class="tools"><b id="title"></b><input type="search" id="search" placeholder="Search records" aria-label="Search records"><select id="filter" aria-label="Status"></select></div><div class="scroll"><table id="grid"></table></div></section>
+<footer>Kongu Engineering College · MCA &nbsp; / &nbsp; Nithish Kumar V · 26MCR066</footer></main>
+<dialog id="modal"><form id="form"><h2 id="caption"></h2><div id="fields"></div><p id="err" role="alert"></p><div class="line"><button type="button" onclick="$('modal').close()">Cancel</button><button class="primary" id="save">Confirm</button></div></form></dialog><div id="toast" hidden role="status"></div>
+<script>
+const $=id=>document.getElementById(id), esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+let db,page=0,action,timer
+const pages=['Overview','Catalogue','Members','Loans']
+function message(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,4500)}
+async function load(){
+ try{
+ let r=await fetch('/api'),v=await r.json()
+ if(!r.ok)throw Error(v.error)
+ db=v;$('mode').textContent='●  '+db.mode
+ $('date').textContent='KEC LIBRARY   /   '+pretty(db.date)
+ go(page,$('filter').value,$('search').value)
+ }catch(e){$('mode').textContent='Disconnected';message(e.message)}
+}
+function pretty(d){return new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}
+function go(p,f='',q=''){
+ page=p
+ $('nav').innerHTML=pages.map((s,i)=>'<button class="'+(i===p?'on':'')+'" onclick="go('+i+')">'+s+'</button>').join('')
+ $('heading').textContent=['Library overview','Book catalogue','Library members','Loans & returns'][p]
+ $('actions').innerHTML=[['member','issue'],['copy','book'],['member'],['issue']][p].map((a,i,l)=>'<button class="'+(i===l.length-1?'primary':'')+'" onclick="showForm(\''+a+'\')">＋ '+names[a]+'</button>').join(' ')
+ let open=db.loans.filter(x=>!x.return_date)
+ $('stats').style.display=p?'none':'grid'
+ $('stats').innerHTML=[['Total copies',db.books.filter(x=>x.copy_id!=null).length,1,''],['Available copies',db.books.filter(x=>x.status==='Available').length,1,'Available'],['On loan',open.length,0,''],['Overdue',open.filter(x=>x.status==='Overdue').length,3,'Overdue']].map(([t,n,i,s])=>'<button onclick="go('+i+',\''+s+'\')">'+t+' ↗<b>'+n+'</b></button>').join('')
+ $('title').textContent=['Current loans','Book copies','Member directory','Loan history'][p]
+ $('search').value=q
+ $('filter').innerHTML=['All statuses',...[['Issued','Overdue'],['Available','Borrowed','Lost'],['Active','Suspended','Expired'],['Issued','Overdue','Returned']][p]].map((s,i)=>'<option value="'+(i?s:'')+'">'+s+'</option>').join('')
+ $('filter').value=f
+ render()
+}
+function render(){
+ let q=$('search').value.toLowerCase(),f=$('filter').value
+ let list=[db.loans.filter(x=>!x.return_date),db.books,db.members,db.loans][page]
+ let head=page===1?'Title & author|ISBN|Publisher|Shelf|Status':page===2?'Member|Email|Phone|Open loans|Status':'Book|Member|Issued|Due|Fine|Status|Return'
+ let rows=list.filter(x=>(!f||f===(x.status||x.membership_status))&&Object.values(x).join(' ').toLowerCase().includes(q)).map(x=>{
+ let s=esc(x.status||x.membership_status),tag='<span class="tag '+s+'">'+s+'</span>'
+ let book='<span class="cover" style="--tone:'+['#397369','#bf7549','#536493','#92506c'][x.copy_id%4]+'">'+esc(x.title?.[0])+'</span><b>'+esc(x.title)+'</b><small>Copy #'+(x.copy_id??'—')+(x.authors?' · '+esc(x.authors):'')+'</small>'
+ let cells=page===1?[book,esc(x.isbn),esc(x.publisher),esc(x.shelf_location),tag]:page===2?['#'+x.member_id+' · '+esc(x.name),esc(x.email),esc(x.phone),db.loans.filter(l=>l.member_id===x.member_id&&!l.return_date).length,tag]:[book,esc(x.name),pretty(x.borrow_date),pretty(x.due_date),'₹'+x.fine_amount,tag,x.return_date?pretty(x.return_date):'<button onclick="showForm(\'return\','+x.borrow_id+')">Return</button>']
+ return '<tr><td>'+cells.join('</td><td>')+'</td></tr>'
+ })
+ $('grid').innerHTML='<thead><tr><th>'+head.split('|').join('</th><th>')+'</th></tr></thead><tbody>'+(rows.join('')||'<tr><td colspan="7">No matching records</td></tr>')+'</tbody>'
+}
+$('search').oninput=$('filter').onchange=render
+const names={issue:'Issue book',member:'Add member',book:'Add book',copy:'Add copy',return:'Return book'}
+function showForm(a,id){
+ action=a
+ const input=(n,t=n,type='text',v='')=>'<label>'+t+'<input required type="'+type+'" name="'+n+'" value="'+v+'"></label>'
+ const select=(n,t,list)=>'<label>'+t+'<select required name="'+n+'"><option value="">'+(list.length?'Select '+t.toLowerCase():'None available')+'</option>'+list.map(([k,v])=>'<option value="'+k+'">'+esc(v)+'</option>').join('')+'</select></label>'
+ let l=db.loans.find(x=>x.borrow_id===id)
+ $('caption').textContent=names[a];$('err').textContent=''
+ $('fields').innerHTML={
+ member:input('name','Full name')+input('email','Email','email')+input('phone','Phone','tel'),
+ book:input('title','Title')+input('isbn','ISBN')+input('author','Author')+input('publisher','Publisher')+input('category','Category')+input('shelf','Shelf location'),
+ copy:select('book','Title',[...new Map(db.books.map(x=>[x.book_id,x.title+' · '+x.isbn]))])+input('shelf','Shelf location'),
+ issue:select('copy','Available copy',db.books.filter(x=>x.status==='Available').map(x=>[x.copy_id,'#'+x.copy_id+' · '+x.title]))+select('member','Member',db.members.filter(x=>x.membership_status==='Active').map(x=>[x.member_id,'#'+x.member_id+' · '+x.name]))+input('due','Due date','date',db.due)+'<p>Late fine is ₹2 per day.</p>',
+ return:l?'<input type="hidden" name="loan" value="'+id+'"><b>'+esc(l.title)+'</b><p>Copy #'+l.copy_id+' · '+esc(l.name)+'</p><p>Fine today ₹'+l.fine_amount+'</p>':''
+ }[a]
+ $('modal').showModal()
+}
+$('form').onsubmit=async e=>{
+ e.preventDefault();$('save').disabled=true
+ try{
+ let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...Object.fromEntries(new FormData(e.target))})}),v=await r.json()
+ if(!r.ok)throw Error(v.error)
+ $('modal').close();message(v.message);page={member:2,issue:0,return:3,copy:1,book:1}[action];$('filter').value='';$('search').value='';await load()
+ }catch(e){$('err').textContent=e.message}finally{$('save').disabled=false}
+}
+load()
+</script></html>
